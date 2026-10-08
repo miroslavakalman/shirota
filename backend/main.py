@@ -29,3 +29,12 @@ def predict(lat: float, lon: float, date: Date,
         raise HTTPException(400, "Point is outside the supported region "
                                  "(southern Russia: lat 43-50, lon 33-50).")
     return pr.predict_day(lat, lon, date, type, capacity_kw)
+
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+
+@app.get("/")
+def root():
+    return FileResponse("frontend/index.html")
+
+app.mount("/static", StaticFiles(directory="frontend"), name="static")

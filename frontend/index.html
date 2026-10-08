@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Прогноз выработки ВИЭ — юг России</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #f4f6f8; color: #1a1a1a;
+  }
+  header {
+    padding: 16px 24px; background: #1e3a5f; color: white;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header p  { margin: 4px 0 0; font-size: 13px; opacity: .8; }
+
+  .layout {
+    display: grid; grid-template-columns: 380px 1fr;
+    gap: 16px; padding: 16px; height: calc(100vh - 76px);
+  }
+  .panel {
+    background: white; border-radius: 10px; padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+
+  #map { height: 100%; border-radius: 10px; }
+
+  .field { margin-bottom: 12px; }
+  .field label {
+    display: block; font-size: 12px; color: #555;
+    margin-bottom: 4px; font-weight: 500;
+  }
+  .field input, .field select {
+    width: 100%; padding: 8px 10px; font-size: 14px;
+    border: 1px solid #d0d5dd; border-radius: 6px;
+    font-family: inherit;
+  }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  button {
+    width: 100%; padding: 11px; font-size: 14px; font-weight: 600;
+    background: #1e3a5f; color: white; border: 0;
+    border-radius: 6px; cursor: pointer; font-family: inherit;
+  }
+  button:hover { background: #2a5183; }
+  button:disabled { background: #9aa8b8; cursor: wait; }
+
+  .metrics {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px; margin-top: 16px;
+  }
+  .metric {
+    background: #f0f4f9; padding: 10px; border-radius: 8px; text-align: center;
+  }
+  .metric .v { font-size: 20px; font-weight: 700; color: #1e3a5f; }
+  .metric .l { font-size: 11px; color: #667085; margin-top: 2px; }
+
+  .status {
+    margin-top: 12px; padding: 10px; border-radius: 6px;
+    font-size: 13px; display: none;
+  }
+  .status.err  { background: #fdecea; color: #b42318; display: block; }
+  .status.info { background: #eef4ff; color: #1e3a5f; display: block; }
+
+  #chartWrap { margin-top: 16px; height: 260px; }
+
+  .hint { font-size: 12px; color: #667085; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Прогноз выработки солнечных и ветровых станций</h1>
+  <p>Юг России · NASA POWER + PVGIS · 2018–2023</p>
+</header>
+
+<div class="layout">
+
+  <div class="panel">
+    <div class="field">
+      <label>Точка прогноза</label>
+      <div class="row">
+        <input id="lat" type="number" step="0.01" value="45.04" placeholder="Широта">
+        <input id="lon" type="number" step="0.01" value="38.98" placeholder="Долгота">
+      </div>
+      <div class="hint">Кликни по карте, чтобы подставить координаты</div>
+    </div>
+
+    <div class="field">
+      <label>Дата</label>
+      <input id="date" type="date" value="2026-07-15">
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Тип</label>
+        <select id="type">
+          <option value="solar">Солнечная</option>
+          <option value="wind">Ветровая</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Мощность, кВт</label>
+        <input id="capacity" type="number" step="0.1" value="1">
+      </div>
+    </div>
+
+    <button id="go">Рассчитать прогноз</button>
+
+    <div id="status" class="status"></div>
+
+    <div class="metrics" id="metrics" style="display:none">
+      <div class="metric"><div class="v" id="m-mean">—</div><div class="l">кВт·ч/сутки</div></div>
+      <div class="metric"><div class="v" id="m-p10">—</div><div class="l">P10</div></div>
+      <div class="metric"><div class="v" id="m-p90">—</div><div class="l">P90</div></div>
+    </div>
+
+    <div id="chartWrap"><canvas id="chart"></canvas></div>
+  </div>
+
+  <div id="map"></div>
+
+</div>
+
+<script>
+const API = "";  // тот же origin, что и страница
+
+// ---------- карта ----------
+const map = L.map("map").setView([46.5, 41.5], 6);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap"
+}).addTo(map);
+
+let marker = null;
+const siteMarkers = [];
+
+map.on("click", (e) => {
+  const { lat, lng } = e.latlng;
+  document.getElementById("lat").value = lat.toFixed(3);
+  document.getElementById("lon").value = lng.toFixed(3);
+  if (marker) map.removeLayer(marker);
+  marker = L.circleMarker([lat, lng], {
+    radius: 7, color: "#b42318", fillColor: "#f97066", fillOpacity: .9
+  }).addTo(map);
+});
+
+fetch(API + "/locations")
+  .then(r => r.json())
+  .then(list => {
+    list.forEach(s => {
+      const m = L.circleMarker([s.lat, s.lon], {
+        radius: 6, color: "#1e3a5f", fillColor: "#4a7ab5", fillOpacity: .8
+      }).addTo(map).bindTooltip(s.name);
+      m.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        document.getElementById("lat").value = s.lat;
+        document.getElementById("lon").value = s.lon;
+      });
+      siteMarkers.push(m);
+    });
+  })
+  .catch(() => {});
+
+// ---------- график ----------
+let chart = null;
+function drawChart(hourly) {
+  const labels = hourly.map(h => h.hour.toString().padStart(2, "0") + ":00");
+  const mean = hourly.map(h => h.kw);
+  const p10  = hourly.map(h => h.p10);
+  const p90  = hourly.map(h => h.p90);
+
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        { label: "P90", data: p90, borderColor: "transparent",
+          backgroundColor: "rgba(74,122,181,.18)", fill: "+1", pointRadius: 0 },
+        { label: "P10", data: p10, borderColor: "transparent",
+          backgroundColor: "transparent", pointRadius: 0 },
+        { label: "Среднее, кВт", data: mean, borderColor: "#1e3a5f",
+          backgroundColor: "#1e3a5f", borderWidth: 2, tension: .3 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { filter: i => i.text !== "P10" } },
+        tooltip: { mode: "index", intersect: false }
+      },
+      scales: {
+        y: { beginAtZero: true, title: { display: true, text: "кВт" } },
+        x: { title: { display: true, text: "Час (локальное время)" } }
+      }
+    }
+  });
+}
+
+// ---------- запрос ----------
+document.getElementById("go").addEventListener("click", async () => {
+  const lat = parseFloat(document.getElementById("lat").value);
+  const lon = parseFloat(document.getElementById("lon").value);
+  const date = document.getElementById("date").value;
+  const type = document.getElementById("type").value;
+  const cap  = parseFloat(document.getElementById("capacity").value) || 1;
+
+  const status = document.getElementById("status");
+  const btn = document.getElementById("go");
+  status.className = "status"; status.textContent = "";
+  btn.disabled = true;
+
+  try {
+    const url = `${API}/predict?lat=${lat}&lon=${lon}&date=${date}&type=${type}&capacity_kw=${cap}`;
+    const r = await fetch(url);
+    const data = await r.json();
+
+    if (!r.ok) {
+      status.className = "status err";
+      status.textContent = data.detail || "Ошибка запроса";
+      return;
+    }
+
+    document.getElementById("metrics").style.display = "grid";
+    document.getElementById("m-mean").textContent = data.daily_kwh;
+    document.getElementById("m-p10").textContent  = data.daily_kwh_p10;
+    document.getElementById("m-p90").textContent  = data.daily_kwh_p90;
+
+    status.className = "status info";
+    status.textContent = `Метод: ${data.method}. Выборка: ${data.n_samples} аналогов. Мощность: ${data.capacity_kw} кВт. UTC+${data.utc_offset}.`;
+
+    drawChart(data.hourly);
+  } catch (e) {
+    status.className = "status err";
+    status.textContent = "Не удалось связаться с сервером: " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+
+</body>
+</html>
