@@ -1,0 +1,67 @@
+{
+  "features": [
+    "ALLSKY_SFC_SW_DWN",
+    "CLRSKY_SFC_SW_DWN",
+    "kt",
+    "T2M",
+    "WS10M",
+    "cos_zen",
+    "hour_sin",
+    "hour_cos",
+    "doy_sin",
+    "doy_cos",
+    "lat"
+  ],
+  "params": {
+    "max_iter": 800,
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 63,
+    "l2_regularization": 1.0
+  },
+  "target": "PVGIS-ERA5",
+  "points": 28,
+  "test_2023": {
+    "nMAE_day%": 5.7082,
+    "nMAE_all%": 2.929,
+    "R2_all": 0.9206,
+    "bias%": -0.2292
+  },
+  "test_2023_by_zone": {
+    "center_volga": {
+      "nMAE_day%": 5.707,
+      "nMAE_all%": 2.924,
+      "R2_all": 0.91,
+      "bias%": -0.534
+    },
+    "east_sib": {
+      "nMAE_day%": 6.259,
+      "nMAE_all%": 3.21,
+      "R2_all": 0.923,
+      "bias%": -1.291
+    },
+    "far_east": {
+      "nMAE_day%": 6.566,
+      "nMAE_all%": 3.347,
+      "R2_all": 0.918,
+      "bias%": 1.282
+    },
+    "northwest": {
+      "nMAE_day%": 5.277,
+      "nMAE_all%": 2.733,
+      "R2_all": 0.904,
+      "bias%": -1.529
+    },
+    "south": {
+      "nMAE_day%": 5.251,
+      "nMAE_all%": 2.694,
+      "R2_all": 0.933,
+      "bias%": 1.388
+    },
+    "urals_w_sib": {
+      "nMAE_day%": 5.865,
+      "nMAE_all%": 3.008,
+      "R2_all": 0.917,
+      "bias%": -2.518
+    }
+  }
+}

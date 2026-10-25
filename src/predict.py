@@ -1,58 +1,82 @@
-import glob
+import json
+import os
+from datetime import datetime
+from functools import lru_cache
+from zoneinfo import ZoneInfo
+
 import joblib
 import numpy as np
 import pandas as pd
-from src.features import build_solar_features, SOLAR_FEATURES
+from timezonefinder import TimezoneFinder
 
-NASA_COLS = ["ALLSKY_SFC_SW_DWN", "CLRSKY_SFC_SW_DWN", "T2M", "WS10M", "WS50M", "PS"]
-WIND_F = ["WS10M", "WS50M", "T2M", "PS"]
-YEARS = range(2018, 2024)
+from src.features import SOLAR_FEATURES, build_solar_features
+from src.weather import NASA_COLS, SITES, YEARS, WeatherUnavailable, get_weather  # noqa: F401 (реэкспорт)
+from src.wind import RATED_KW, air_density, power_curve_kw, wind_at_hub
+
 WINDOW = 3                                  # +/- days around the target day
-BBOX = (43.0, 50.0, 33.0, 50.0)             # lat_min, lat_max, lon_min, lon_max
+BBOX = (41.0, 70.0, 19.0, 180.0)            # lat_min, lat_max, lon_min, lon_max (Россия без Чукотки восточнее 180°)
+HUB_100 = 100.0
 
-# ---- load data and models once at startup ----
-SITES = {}
-for f in glob.glob("data/processed/*.parquet"):
-    d = pd.read_parquet(f)
-    SITES[d["location"].iloc[0]] = {
-        "lat": float(d["lat"].iloc[0]),
-        "lon": float(d["lon"].iloc[0]),
-        "df": d[NASA_COLS],
-    }
-SOLAR_MODEL = joblib.load("data/solar_gb.joblib")
-WIND_MODEL = joblib.load("data/wind_gb.joblib")
+
+# ---- solar model: v2 (28 точек, ERA5) если есть, иначе старая ----
+def _load_solar():
+    v2 = "data/solar_gb_v2.joblib"
+    if os.path.exists(v2):
+        feats = list(SOLAR_FEATURES)
+        meta = v2.replace(".joblib", ".json")
+        if os.path.exists(meta):
+            with open(meta, encoding="utf-8") as fh:
+                feats = json.load(fh)["features"]
+        return joblib.load(v2), feats
+    print("ВНИМАНИЕ: data/solar_gb_v2.joblib не найден, используется старая модель, обученная только на юге.")
+    return joblib.load("data/solar_gb.joblib"), list(SOLAR_FEATURES)
+
+
+SOLAR_MODEL, MODEL_FEATURES = _load_solar()
 
 
 def in_region(lat, lon):
     return BBOX[0] <= lat <= BBOX[1] and BBOX[2] <= lon <= BBOX[3]
 
 
-def utc_offset(lon):
-    """Moscow time (UTC+3) for most of the region, UTC+4 for Astrakhan."""
-    return 4 if lon >= 46.5 else 3
+# ---- часовой пояс точки (в России с 2014 года нет перехода на летнее время) ----
+_tf = TimezoneFinder()
 
 
-def _km(lat1, lon1, lat2, lon2):
-    p = np.pi / 180
-    a = (np.sin((lat2 - lat1) * p / 2) ** 2
-         + np.cos(lat1 * p) * np.cos(lat2 * p) * np.sin((lon2 - lon1) * p / 2) ** 2)
-    return 12742 * np.arcsin(np.sqrt(a))
+@lru_cache(maxsize=1024)
+def _offset(lat, lon):
+    tz = _tf.timezone_at(lat=lat, lng=lon)
+    if tz:
+        try:
+            return int(ZoneInfo(tz).utcoffset(datetime(2023, 6, 1)).total_seconds() // 3600)
+        except Exception:
+            pass
+    return int(round(lon / 15))
 
 
-def _weights(lat, lon, k=3):
-    items = sorted(((n, _km(lat, lon, s["lat"], s["lon"])) for n, s in SITES.items()),
-                   key=lambda x: x[1])[:k]
-    if items[0][1] < 1:
-        return {items[0][0]: 1.0}
-    w = {n: 1 / d ** 2 for n, d in items}
-    total = sum(w.values())
-    return {n: v / total for n, v in w.items()}
+def utc_offset(lat, lon):
+    return _offset(round(lat, 1), round(lon, 1))
+
+
+# ---- выработка на 1 кВт ----
+def solar_unit(df, lat, lon):
+    """Доля номинала (0..1) для солнечной станции по часам. df: погода NASA, индекс UTC."""
+    feats = build_solar_features(df, lat, lon)
+    feats["lat"] = lat                       # используется, только если модель обучена с широтой
+    raw = SOLAR_MODEL.predict(feats[MODEL_FEATURES])
+    return np.clip(raw, 0, 1000) / 1000      # PVGIS P is W per 1 kWp
+
+
+def wind_unit(ws10, ws50, t, p, hub=HUB_100):
+    """Доля номинала ветрогенератора по физике: профиль ветра + кривая мощности + плотность воздуха."""
+    ws = wind_at_hub(np.asarray(ws10, dtype=float), np.asarray(ws50, dtype=float), hub)
+    rho = air_density(np.asarray(t, dtype=float), np.asarray(p, dtype=float))
+    return power_curve_kw(ws, rho) / RATED_KW
 
 
 def _weather_samples(lat, lon, date, off):
-    """Returns array (n_samples, 24, n_vars): historical weather for the
-    same local day, blended between the nearest sites."""
-    w = _weights(lat, lon)
+    """Returns array (n_samples, 24, n_vars): historical weather for the same local day."""
+    df = get_weather(lat, lon)[NASA_COLS]
     out = []
     for y in YEARS:
         try:
@@ -62,32 +86,27 @@ def _weather_samples(lat, lon, date, off):
         for k in range(-WINDOW, WINDOW + 1):
             start = base + pd.Timedelta(days=k) - pd.Timedelta(hours=off)
             idx = pd.date_range(start, periods=24, freq="h")
-            blended = sum(wt * SITES[n]["df"].reindex(idx).to_numpy()
-                          for n, wt in w.items())
-            if np.isnan(blended).any():          # edges of the data range
+            arr = df.reindex(idx).to_numpy()
+            if np.isnan(arr).any():              # edges of the data range
                 continue
-            out.append(blended)
+            out.append(arr)
     return np.stack(out)
 
 
 def predict_day(lat, lon, date, kind, capacity_kw=None):
-    off = utc_offset(lon)
+    off = utc_offset(lat, lon)
     S = _weather_samples(lat, lon, date, off)
     n = S.shape[0]
     flat = pd.DataFrame(S.reshape(-1, len(NASA_COLS)), columns=NASA_COLS)
 
     if kind == "solar":
-        times = pd.date_range(pd.Timestamp(date) - pd.Timedelta(hours=off),
-                              periods=24, freq="h")
+        times = pd.date_range(pd.Timestamp(date) - pd.Timedelta(hours=off), periods=24, freq="h")
         flat.index = pd.DatetimeIndex(np.tile(times.values, n))
-        feats = build_solar_features(flat, lat, lon)
-        raw = SOLAR_MODEL.predict(feats[SOLAR_FEATURES])
-        per_unit = np.clip(raw, 0, 1000) / 1000          # PVGIS P is W per 1 kWp
+        per_unit = solar_unit(flat, lat, lon)
         capacity_kw = capacity_kw or 1.0                  # kWp
     else:
-        raw = WIND_MODEL.predict(flat[WIND_F])
-        per_unit = np.clip(raw, 0, 2500) / 2500
-        capacity_kw = capacity_kw or 2500.0               # one 2.5 MW turbine
+        per_unit = wind_unit(flat["WS10M"], flat["WS50M"], flat["T2M"], flat["PS"], HUB_100)
+        capacity_kw = capacity_kw or float(RATED_KW)      # one 2.5 MW turbine
 
     kw = per_unit.reshape(n, 24) * capacity_kw            # kW per hour, per sample
     daily = kw.sum(axis=1)                                # kWh per sample day

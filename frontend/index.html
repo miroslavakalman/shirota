@@ -1,249 +1,330 @@
-<!DOCTYPE html>
-<html lang="ru">
+<!doctype html>
+<html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
-<title>Прогноз выработки ВИЭ — юг России</title>
-
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Солнце и ветер России</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=Spectral:ital,wght@0,300;1,300;1,400&subset=cyrillic" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: #f4f6f8; color: #1a1a1a;
-  }
-  header {
-    padding: 16px 24px; background: #1e3a5f; color: white;
-  }
-  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  header p  { margin: 4px 0 0; font-size: 13px; opacity: .8; }
+:root{
+  --paper:#ffffff; --ink:#1c2432; --mute:#6c7686; --rule:#d9dde3; --accent:#2c3fd1; --band:rgba(44,63,209,.12);
+  --serif:"Spectral",Georgia,"Times New Roman",serif;
+  --sans:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#141922; --ink:#e6e9ee; --mute:#8b94a3; --rule:#2a3140; --accent:#8d9bff; --band:rgba(141,155,255,.16);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
-  .layout {
-    display: grid; grid-template-columns: 380px 1fr;
-    gap: 16px; padding: 16px; height: calc(100vh - 76px);
-  }
-  .panel {
-    background: white; border-radius: 10px; padding: 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.08);
-  }
+#theme{position:fixed;top:18px;right:22px;z-index:1000;font:inherit;font-size:14px;color:var(--mute);background:var(--paper);border:0;padding:4px 8px;cursor:pointer}
+#theme:hover{color:var(--ink)}
 
-  #map { height: 100%; border-radius: 10px; }
+/* landing */
+.landing{min-height:100vh;padding:12vh 8vw 8vh;display:flex;flex-direction:column;justify-content:space-between;gap:56px}
+.landing h1{font:300 clamp(40px,6.2vw,84px)/1.04 var(--serif);letter-spacing:-.02em;margin:0;max-width:13em}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:48px;max-width:1100px}
+.cols h2{font:italic 400 21px/1.3 var(--serif);margin:0 0 8px}
+.cols p{margin:0;color:var(--mute);font-size:15px;max-width:30em}
+.go{font:300 28px var(--serif);text-decoration:none;border-bottom:1px solid var(--accent);padding-bottom:3px;align-self:flex-start}
+.go:hover{color:var(--accent)}
 
-  .field { margin-bottom: 12px; }
-  .field label {
-    display: block; font-size: 12px; color: #555;
-    margin-bottom: 4px; font-weight: 500;
-  }
-  .field input, .field select {
-    width: 100%; padding: 8px 10px; font-size: 14px;
-    border: 1px solid #d0d5dd; border-radius: 6px;
-    font-family: inherit;
-  }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* app */
+#app{display:grid;grid-template-columns:minmax(340px,500px) 1fr;height:100vh;border-top:1px solid var(--rule)}
+.panel{padding:40px 44px;overflow-y:auto;display:flex;flex-direction:column;gap:28px}
+h2.t{font:300 30px/1.15 var(--serif);margin:0;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:8px 0 0;max-width:30em;font-size:15px}
+.controls{display:flex;flex-direction:column;gap:18px}
+.row{display:flex;gap:26px;align-items:flex-end;flex-wrap:wrap}
+.kinds button{font:inherit;font-size:19px;background:none;border:0;padding:0 0 3px;margin-right:22px;color:var(--mute);cursor:pointer;border-bottom:1px solid transparent}
+.kinds button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--accent)}
+label{display:flex;flex-direction:column;gap:2px;color:var(--mute);font-size:14px}
+input{font:inherit;font-size:17px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--rule);padding:3px 0;border-radius:0;width:9.5em}
+input.wide{width:100%}
+input:focus{outline:none;border-bottom-color:var(--accent)}
+.where{color:var(--mute);font-size:14px;min-height:1.5em}
+#result{display:flex;flex-direction:column;gap:6px;transition:opacity .25s}
+#result.stale{opacity:.35}
+.big{font:300 88px/1 var(--serif);letter-spacing:-.03em;font-variant-numeric:lining-nums}
+.big small{font:italic 400 26px var(--serif);letter-spacing:0;color:var(--mute);margin-left:10px}
+.range{color:var(--mute);font-size:15px}
+svg{width:100%;height:auto;display:block;overflow:visible}
+svg text{font:12px var(--sans);fill:var(--mute)}
+.note{color:var(--mute);font-size:13.5px;max-width:34em;margin:0}
+.msg{color:var(--accent)}
 
-  button {
-    width: 100%; padding: 11px; font-size: 14px; font-weight: 600;
-    background: #1e3a5f; color: white; border: 0;
-    border-radius: 6px; cursor: pointer; font-family: inherit;
-  }
-  button:hover { background: #2a5183; }
-  button:disabled { background: #9aa8b8; cursor: wait; }
+/* map */
+#map{height:100%;background:var(--paper)}
+.leaflet-container{font-family:var(--sans)}
+.leaflet-container.leaflet-grab{cursor:crosshair}
+.leaflet-dragging .leaflet-container.leaflet-grab{cursor:grabbing}
+.leaflet-control-attribution{background:transparent!important;font-size:10px;color:var(--mute)}
+.leaflet-bar a{background:var(--paper);color:var(--ink);border-color:var(--rule)}
+.leaflet-tile-pane{filter:grayscale(1) contrast(.92) brightness(1.04)}
+:root[data-theme="dark"] .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.8) contrast(.9)}
+path.site{stroke:var(--ink);stroke-width:1;fill:none}
+path.pin{stroke:var(--accent);stroke-width:2;fill:var(--accent);fill-opacity:.25}
 
-  .metrics {
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px; margin-top: 16px;
-  }
-  .metric {
-    background: #f0f4f9; padding: 10px; border-radius: 8px; text-align: center;
-  }
-  .metric .v { font-size: 20px; font-weight: 700; color: #1e3a5f; }
-  .metric .l { font-size: 11px; color: #667085; margin-top: 2px; }
 
-  .status {
-    margin-top: 12px; padding: 10px; border-radius: 6px;
-    font-size: 13px; display: none;
-  }
-  .status.err  { background: #fdecea; color: #b42318; display: block; }
-  .status.info { background: #eef4ff; color: #1e3a5f; display: block; }
+/* calculator */
+#calc{padding:9vh 8vw 10vh;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(340px,580px) 1fr;gap:72px;align-items:start}
+#calc h3{font:italic 400 21px/1.3 var(--serif);margin:30px 0 10px}
+.apps{width:100%;border-collapse:collapse;font-size:15px}
+.apps th{font-weight:400;color:var(--mute);text-align:left;font-size:13px;padding:0 8px 4px 0}
+.apps td{padding:3px 8px 3px 0}
+.apps input{font-size:15px;width:4.4em}
+.apps input.nm{width:100%;min-width:7em}
+select{font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:0;border-bottom:1px solid var(--rule);padding:3px 0;border-radius:0}
+.x{background:none;border:0;color:var(--mute);cursor:pointer;font-size:15px}
+.link{background:none;border:0;padding:0 0 2px;font:inherit;color:var(--ink);border-bottom:1px solid var(--accent);cursor:pointer}
+.link:hover{color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px 28px}
+.grid2 input{width:100%}
+.chk{flex-direction:row;align-items:center;gap:10px;margin-top:16px;font-size:16px;color:var(--ink)}
+.chk input{width:auto}
+#cres{position:sticky;top:40px;display:flex;flex-direction:column;gap:22px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:18px 24px}
+.stats b{display:block;font:300 34px/1.1 var(--serif)}
+.stats span{color:var(--mute);font-size:14px}
+.cap{color:var(--mute);font-size:13px;margin:4px 0 0}
+.sw{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:baseline}
+.calcgo{font:300 24px var(--serif);background:none;border:0;border-bottom:1px solid var(--accent);padding:0 0 3px;color:var(--ink);cursor:pointer;margin-top:26px}
+.calcgo:hover{color:var(--accent)}
 
-  #chartWrap { margin-top: 16px; height: 260px; }
-
-  .hint { font-size: 12px; color: #667085; margin-top: 6px; }
+@media (max-width:860px){
+  #calc{grid-template-columns:1fr;padding:60px 22px;gap:40px}
+  #cres{position:static}
+  .landing{padding:14vh 22px 40px}
+  .cols{grid-template-columns:1fr;gap:28px}
+  #app{grid-template-columns:1fr;grid-template-rows:46vh auto;height:auto}
+  #map{order:-1}.panel{padding:26px 22px}.big{font-size:70px}
+}
+#nav{position:fixed;top:18px;right:150px;z-index:1000;font-size:14px;color:var(--mute);background:var(--paper);padding:4px 8px;text-decoration:none}
+#nav:hover{color:var(--ink)}
 </style>
 </head>
 <body>
+<a id="nav" href="calculator.html">Калькулятор станции</a>
+<button id="theme" type="button"></button>
 
-<header>
-  <h1>Прогноз выработки солнечных и ветровых станций</h1>
-  <p>Юг России · NASA POWER + PVGIS · 2018–2023</p>
-</header>
-
-<div class="layout">
-
-  <div class="panel">
-    <div class="field">
-      <label>Точка прогноза</label>
-      <div class="row">
-        <input id="lat" type="number" step="0.01" value="45.04" placeholder="Широта">
-        <input id="lon" type="number" step="0.01" value="38.98" placeholder="Долгота">
-      </div>
-      <div class="hint">Кликни по карте, чтобы подставить координаты</div>
+<section class="landing">
+  <h1>Сколько энергии даст солнечная или ветровая станция в любой точке России</h1>
+  <div class="cols">
+    <div>
+      <h2>Откуда данные</h2>
+      <p>Погода из NASA POWER: радиация, температура, ветер, давление. Мощность солнечных панелей из PVGIS-ERA5. Период 2018–2023 годов. Обучение на 28 городах от Калининграда до Камчатки, а для любой другой точки погода загружается из NASA по запросу.</p>
     </div>
-
-    <div class="field">
-      <label>Дата</label>
-      <input id="date" type="date" value="2026-07-15">
+    <div>
+      <h2>Как считаем</h2>
+      <p>Модель градиентного бустинга связывает погоду, время суток и широту с выработкой солнечной станции. На проверочном 2023 годе средняя ошибка в дневные часы составляет 5,3–6,7 % от мощности станции в зонах, входивших в обучение, и 5,9–8,0 % в климатических зонах, которых модель не видела. Ветровая выработка считается по физике: профиль ветра и кривая мощности турбины.</p>
     </div>
-
-    <div class="row">
-      <div class="field">
-        <label>Тип</label>
-        <select id="type">
-          <option value="solar">Солнечная</option>
-          <option value="wind">Ветровая</option>
-        </select>
-      </div>
-      <div class="field">
-        <label>Мощность, кВт</label>
-        <input id="capacity" type="number" step="0.1" value="1">
-      </div>
+    <div>
+      <h2>Что важно знать</h2>
+      <p>Результат показывает типичную выработку для календарного дня по данным прошлых лет. Это не прогноз погоды. Для ветра выработка считается по кривой мощности типовой турбины 2,5 МВт. Снег на панелях не учитывается, поэтому зимой в северных и сибирских районах реальная выработка может быть ниже.</p>
     </div>
-
-    <button id="go">Рассчитать прогноз</button>
-
-    <div id="status" class="status"></div>
-
-    <div class="metrics" id="metrics" style="display:none">
-      <div class="metric"><div class="v" id="m-mean">—</div><div class="l">кВт·ч/сутки</div></div>
-      <div class="metric"><div class="v" id="m-p10">—</div><div class="l">P10</div></div>
-      <div class="metric"><div class="v" id="m-p90">—</div><div class="l">P90</div></div>
-    </div>
-
-    <div id="chartWrap"><canvas id="chart"></canvas></div>
   </div>
+  <a class="go" href="#app">Рассчитать выработку</a>
+</section>
 
+<main id="app">
+  <section class="panel">
+    <header>
+      <h2 class="t">Расчёт выработки</h2>
+      <p class="sub">Нажмите на карту, найдите город или введите координаты.</p>
+    </header>
+
+    <div class="controls">
+      <div class="kinds" role="group" aria-label="Тип станции">
+        <button type="button" data-k="solar" aria-pressed="true">Солнечная</button>
+        <button type="button" data-k="wind" aria-pressed="false">Ветровая</button>
+      </div>
+      <label>Город или адрес<input id="q" class="wide" type="search" placeholder="Например, Волгоград" autocomplete="off"></label>
+      <div class="row">
+        <label>Широта<input id="lat" inputmode="decimal" placeholder="45,04"></label>
+        <label>Долгота<input id="lon" inputmode="decimal" placeholder="38,98"></label>
+      </div>
+      <div class="row">
+        <label>Дата<input type="date" id="date"></label>
+        <label>Мощность, кВт<input type="number" id="cap" min="1" step="any" placeholder="1"></label>
+      </div>
+      <div class="where" id="where" role="status"></div>
+    </div>
+
+    <div id="result" hidden>
+      <div class="big"><span id="kwh">–</span><small>кВт·ч</small></div>
+      <div class="range" id="range"></div>
+    </div>
+
+    <div id="chartbox" hidden>
+      <svg id="chart" viewBox="0 0 560 210" role="img" aria-label="Почасовая выработка"></svg>
+    </div>
+
+    <p class="where"><a href="calculator.html">Перейти к калькулятору окупаемости</a></p>
+    <p class="note" id="note" hidden>Это типичная выработка для этого дня календаря: среднее по тем же дням за шесть прошлых лет. Это не прогноз погоды. Закрашенная полоса показывает разброс погоды (с 10-го по 90-й процентиль), а не ошибку модели.</p>
+  </section>
   <div id="map"></div>
+</main>
 
-</div>
 
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-const API = "";  // тот же origin, что и страница
+const API = "http://127.0.0.1:8000";
+const $ = id => document.getElementById(id);
+const S = {kind:"solar", lat:null, lon:null};
+const DEFAULT_CAP = {solar:1, wind:2500};
+const NAMES = {krasnodar:"Краснодар",rostov:"Ростов-на-Дону",stavropol:"Ставрополь",volgograd:"Волгоград",
+  astrakhan:"Астрахань",elista:"Элиста",simferopol:"Симферополь",novorossiysk:"Новороссийск",kaliningrad:"Калининград",spb:"Санкт-Петербург",murmansk:"Мурманск",arkhangelsk:"Архангельск",moscow:"Москва",voronezh:"Воронеж",kazan:"Казань",samara:"Самара",ufa:"Уфа",yekaterinburg:"Екатеринбург",tyumen:"Тюмень",omsk:"Омск",novosibirsk:"Новосибирск",krasnoyarsk:"Красноярск",irkutsk:"Иркутск",chita:"Чита",yakutsk:"Якутск",khabarovsk:"Хабаровск",vladivostok:"Владивосток",petropavlovsk:"Петропавловск-Камчатский"};
 
-// ---------- карта ----------
-const map = L.map("map").setView([46.5, 41.5], 6);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "© OpenStreetMap"
-}).addTo(map);
+/* theme: light by default */
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  $("theme").textContent = t==="dark" ? "Светлая тема" : "Тёмная тема";
+  try{localStorage.setItem("theme",t)}catch(e){}
+}
+let saved=null; try{saved=localStorage.getItem("theme")}catch(e){}
+setTheme(saved==="dark" ? "dark" : "light");
+$("theme").onclick = () => setTheme(document.documentElement.dataset.theme==="dark" ? "light" : "dark");
 
-let marker = null;
-const siteMarkers = [];
+$("date").value = new Date().toISOString().slice(0,10);
+$("cap").placeholder = DEFAULT_CAP.solar;
+$("where").textContent = "Место пока не выбрано.";
 
-map.on("click", (e) => {
-  const { lat, lng } = e.latlng;
-  document.getElementById("lat").value = lat.toFixed(3);
-  document.getElementById("lon").value = lng.toFixed(3);
-  if (marker) map.removeLayer(marker);
-  marker = L.circleMarker([lat, lng], {
-    radius: 7, color: "#b42318", fillColor: "#f97066", fillOpacity: .9
-  }).addTo(map);
+/* map */
+const map = L.map("map",{zoomControl:false}).setView([62,95],3);
+L.control.zoom({position:"bottomright"}).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {maxZoom:12,attribution:"© участники OpenStreetMap"}).addTo(map);
+
+let pin = null;
+fetch(API+"/locations").then(r=>r.json()).then(list=>{
+  list.forEach(s=>{
+    L.circleMarker([s.lat,s.lon],{radius:4,className:"site"})
+      .bindTooltip(NAMES[s.name]||s.name,{direction:"top"})
+      .on("click",e=>{L.DomEvent.stopPropagation(e);pick(s.lat,s.lon)}).addTo(map);
+  });
+}).catch(()=>{});
+map.on("click",e=>pick(e.latlng.lat,e.latlng.lng));
+
+const comma = n => n.toFixed(3).replace(".",",");
+var pick=function(lat,lon,fly){
+  S.lat=+lat.toFixed(3); S.lon=+lon.toFixed(3);
+  $("lat").value=comma(S.lat); $("lon").value=comma(S.lon);
+  $("where").textContent="";
+  if(pin) pin.setLatLng([S.lat,S.lon]);
+  else pin=L.circleMarker([S.lat,S.lon],{radius:8,className:"pin"}).addTo(map);
+  if(fly) map.setView([S.lat,S.lon],Math.max(map.getZoom(),7));
+  run();
+};
+
+/* manual input: coordinates */
+const num = v => parseFloat(String(v).trim().replace(",","."));
+function fromFields(){
+  const la=num($("lat").value), lo=num($("lon").value);
+  if(Number.isNaN(la)||Number.isNaN(lo)){ $("where").textContent="Введите широту и долготу числами, например 45,04 и 38,98."; return; }
+  if(la<-90||la>90||lo<-180||lo>180){ $("where").textContent="Широта от −90 до 90, долгота от −180 до 180."; return; }
+  pick(la,lo,true);
+}
+["lat","lon"].forEach(id=>{
+  $(id).addEventListener("change",fromFields);
+  $(id).addEventListener("keydown",e=>{if(e.key==="Enter")fromFields()});
 });
 
-fetch(API + "/locations")
-  .then(r => r.json())
-  .then(list => {
-    list.forEach(s => {
-      const m = L.circleMarker([s.lat, s.lon], {
-        radius: 6, color: "#1e3a5f", fillColor: "#4a7ab5", fillOpacity: .8
-      }).addTo(map).bindTooltip(s.name);
-      m.on("click", (e) => {
-        L.DomEvent.stopPropagation(e);
-        document.getElementById("lat").value = s.lat;
-        document.getElementById("lon").value = s.lon;
-      });
-      siteMarkers.push(m);
-    });
-  })
-  .catch(() => {});
+/* manual input: place name (OpenStreetMap Nominatim) */
+async function search(){
+  const q=$("q").value.trim(); if(!q) return;
+  $("where").textContent="Ищу…";
+  try{
+    const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ru&accept-language=ru&q="+encodeURIComponent(q));
+    const j=await r.json();
+    if(!j.length){ $("where").textContent="Место не найдено. Уточните название."; return; }
+    pick(+j[0].lat,+j[0].lon,true);
+    $("where").textContent=j[0].display_name.split(",").slice(0,2).join(",");
+  }catch(e){ $("where").textContent="Поиск недоступен. Введите координаты вручную."; }
+}
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();search()}});
 
-// ---------- график ----------
-let chart = null;
-function drawChart(hourly) {
-  const labels = hourly.map(h => h.hour.toString().padStart(2, "0") + ":00");
-  const mean = hourly.map(h => h.kw);
-  const p10  = hourly.map(h => h.p10);
-  const p90  = hourly.map(h => h.p90);
+/* controls */
+document.querySelectorAll(".kinds button").forEach(b=>b.onclick=()=>{
+  S.kind=b.dataset.k;
+  document.querySelectorAll(".kinds button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  $("cap").placeholder = DEFAULT_CAP[S.kind];
+  run();
+});
+$("date").onchange = run;
+$("cap").onchange = run;
 
-  if (chart) chart.destroy();
-  chart = new Chart(document.getElementById("chart"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        { label: "P90", data: p90, borderColor: "transparent",
-          backgroundColor: "rgba(74,122,181,.18)", fill: "+1", pointRadius: 0 },
-        { label: "P10", data: p10, borderColor: "transparent",
-          backgroundColor: "transparent", pointRadius: 0 },
-        { label: "Среднее, кВт", data: mean, borderColor: "#1e3a5f",
-          backgroundColor: "#1e3a5f", borderWidth: 2, tension: .3 }
-      ]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: {
-        legend: { labels: { filter: i => i.text !== "P10" } },
-        tooltip: { mode: "index", intersect: false }
-      },
-      scales: {
-        y: { beginAtZero: true, title: { display: true, text: "кВт" } },
-        x: { title: { display: true, text: "Час (локальное время)" } }
-      }
-    }
-  });
+/* request */
+let ticket = 0;
+async function run(){
+  if(S.lat===null || !$("date").value) return;
+  const my = ++ticket;
+  const q = new URLSearchParams({lat:S.lat,lon:S.lon,date:$("date").value,type:S.kind});
+  if($("cap").value) q.set("capacity_kw",$("cap").value);
+  $("result").hidden=false;$("range").textContent="Загружаю погоду NASA для точки. При первом обращении это занимает до минуты.";$("result").classList.add("stale");
+  try{
+    const r = await fetch(`${API}/predict?${q}`);
+    const d = await r.json();
+    if(my!==ticket) return;
+    if(r.status===400) throw new Error("Эта точка вне поддерживаемого региона: Россия, широта 41–70°, долгота 19–180°.");
+    if(r.status===503) throw new Error(d.detail);
+    if(!r.ok) throw new Error("Запрос не принят. Проверьте дату и мощность.");
+    draw(d);
+  }catch(err){
+    if(my!==ticket) return;
+    $("result").hidden=false; $("result").classList.remove("stale");
+    $("chartbox").hidden=true; $("note").hidden=true;
+    $("kwh").textContent="–";
+    $("range").innerHTML = `<span class="msg">${err instanceof TypeError ? "Нет связи с сервером. Запустите его командой: python -m uvicorn backend.main:app" : err.message}</span>`;
+  }
 }
 
-// ---------- запрос ----------
-document.getElementById("go").addEventListener("click", async () => {
-  const lat = parseFloat(document.getElementById("lat").value);
-  const lon = parseFloat(document.getElementById("lon").value);
-  const date = document.getElementById("date").value;
-  const type = document.getElementById("type").value;
-  const cap  = parseFloat(document.getElementById("capacity").value) || 1;
+const fmt = n => n>=100 ? Math.round(n).toLocaleString("ru-RU") : n.toFixed(n>=10?1:2).replace(".",",");
 
-  const status = document.getElementById("status");
-  const btn = document.getElementById("go");
-  status.className = "status"; status.textContent = "";
-  btn.disabled = true;
+function draw(d){
+  $("result").hidden=false; $("result").classList.remove("stale");
+  $("kwh").textContent = fmt(d.daily_kwh);
+  $("range").textContent = `От ${fmt(d.daily_kwh_p10)} до ${fmt(d.daily_kwh_p90)} кВт·ч в большинстве дней при установленной мощности ${fmt(d.capacity_kw)} кВт.`;
+  $("chartbox").hidden=false; $("note").hidden=false;
 
-  try {
-    const url = `${API}/predict?lat=${lat}&lon=${lon}&date=${date}&type=${type}&capacity_kw=${cap}`;
-    const r = await fetch(url);
-    const data = await r.json();
+  const W=560,H=210,L0=38,R0=6,T0=8,B0=26, pw=W-L0-R0, ph=H-T0-B0;
+  const top = niceMax(Math.max(...d.hourly.map(h=>h.p90),1e-6));
+  const x = h => L0 + pw*h/23, y = v => T0 + ph*(1 - v/top);
+  const hs = d.hourly;
+  const line = hs.map((h,i)=>`${i?"L":"M"}${x(h.hour).toFixed(1)},${y(h.kw).toFixed(1)}`).join("");
+  const band = hs.map(h=>`${x(h.hour).toFixed(1)},${y(h.p90).toFixed(1)}`).join(" ")+" "+
+               hs.slice().reverse().map(h=>`${x(h.hour).toFixed(1)},${y(h.p10).toFixed(1)}`).join(" ");
+  let g="";
+  [0,.5,1].forEach(f=>{
+    const v=top*f, yy=y(v);
+    g+=`<line x1="${L0}" x2="${W-R0}" y1="${yy}" y2="${yy}" stroke="var(--rule)" stroke-width="1"/>`+
+       `<text x="${L0-8}" y="${yy+4}" text-anchor="end">${String(+v.toPrecision(3)).replace(".",",")}</text>`;
+  });
+  [0,6,12,18,23].forEach(h=>{
+    g+=`<text x="${x(h)}" y="${H-6}" text-anchor="middle">${String(h).padStart(2,"0")}:00</text>`;
+  });
+  $("chart").innerHTML = g +
+    `<polygon points="${band}" fill="var(--band)"/>`+
+    `<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
+  $("chart").setAttribute("aria-label",`Почасовая выработка, кВт, местное время UTC+${d.utc_offset}`);
+}
 
-    if (!r.ok) {
-      status.className = "status err";
-      status.textContent = data.detail || "Ошибка запроса";
-      return;
-    }
+function niceMax(v){
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const m = v/p;
+  return (m<=1?1:m<=2?2:m<=5?5:10)*p;
+}
 
-    document.getElementById("metrics").style.display = "grid";
-    document.getElementById("m-mean").textContent = data.daily_kwh;
-    document.getElementById("m-p10").textContent  = data.daily_kwh_p10;
-    document.getElementById("m-p90").textContent  = data.daily_kwh_p90;
-
-    status.className = "status info";
-    status.textContent = `Метод: ${data.method}. Выборка: ${data.n_samples} аналогов. Мощность: ${data.capacity_kw} кВт. UTC+${data.utc_offset}.`;
-
-    drawChart(data.hourly);
-  } catch (e) {
-    status.className = "status err";
-    status.textContent = "Не удалось связаться с сервером: " + e.message;
-  } finally {
-    btn.disabled = false;
-  }
-});
 </script>
-
 </body>
 </html>
