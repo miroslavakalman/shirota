@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Калькулятор станции</title>
+<title>Калькулятор: Широта</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=Spectral:ital,wght@0,300;1,300;1,400&subset=cyrillic" rel="stylesheet">
@@ -213,6 +213,7 @@ $("form").addEventListener("input",e=>{if(e.target.closest("#apps"))return;ui();
 /* карта и ввод места */
 const map=L.map("map",{zoomControl:false}).setView([62,95],2);
 L.control.zoom({position:"bottomright"}).addTo(map);
+map.attributionControl.setPrefix(false);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:12,attribution:"© участники OpenStreetMap"}).addTo(map);
 let pin=null;
 fetch(API+"/locations").then(r=>r.json()).then(l=>l.forEach(s=>L.circleMarker([s.lat,s.lon],{radius:4,className:"site"})
