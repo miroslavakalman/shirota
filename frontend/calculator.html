@@ -47,6 +47,32 @@ input:focus,select:focus{outline:none;border-bottom-color:var(--accent)}
 :root[data-theme=dark] .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(.8) contrast(.9)}
 path.site{stroke:var(--ink);stroke-width:1;fill:none}
 path.pin{stroke:var(--accent);stroke-width:2;fill:var(--accent);fill-opacity:.25}
+
+/* --- СТИЛИ ДЛЯ ПРИБОРОВ --- */
+.app-list { display: flex; flex-direction: column; gap: 12px; }
+.app-card {
+  display: grid;
+  grid-template-columns: 1.8fr 0.6fr 0.8fr 0.6fr 1.2fr 2em;
+  gap: 10px;
+  align-items: end;
+  background: rgba(0,0,0,0.02);
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+}
+:root[data-theme=dark] .app-card { background: rgba(255,255,255,0.03); }
+.app-card input, .app-card select { width: 100%; border-bottom: 1px solid transparent; background: var(--paper); padding: 2px 4px; border-radius: 4px; }
+.app-card input:focus, .app-card select:focus { background: var(--paper); border-bottom-color: var(--accent); }
+.app-card label { font-size: 11.5px; margin-bottom: -2px; }
+.app-card button { background: none; border: 0; color: var(--mute); cursor: pointer; padding: 0 0 6px; font-size: 16px; transition: color .2s; }
+.app-card button:hover { color: #d12c2c; }
+.app-header { display: grid; grid-template-columns: 1.8fr 0.6fr 0.8fr 0.6fr 1.2fr 2em; gap: 10px; padding: 0 14px; color: var(--mute); font-size: 12px; }
+@media(max-width:600px){
+  .app-card, .app-header { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .app-card button { grid-column: span 2; text-align: right; }
+  .app-header { display: none; }
+}
+
 .ap{display:grid;grid-template-columns:1fr 3.2em 4.4em 3.2em 7.6em 1.2em;gap:10px;align-items:end}
 .ap input,.ap select{width:100%}
 .ap.h{color:var(--mute);font-size:12.5px;align-items:end}
@@ -86,8 +112,8 @@ svg text{font:11.5px var(--sans);fill:var(--mute)}
   </div></section>
 
   <section><h2><i>2</i>Нагрузка</h2><div class="f">
-    <div class="ap h"><span>Прибор</span><span>Шт.</span><span>Вт</span><span>Ч/сут</span><span>Когда</span><span></span></div>
-    <div id="apps" class="f"></div>
+    <div class="app-header"><span>Прибор</span><span>Шт.</span><span>Вт</span><span>Ч/сут</span><span>Когда</span><span></span></div>
+    <div id="apps" class="app-list"></div>
     <button class="lnk" type="button" id="add">+ Добавить прибор</button>
     <div class="mute" id="sum"></div>
   </div></section>
@@ -165,8 +191,30 @@ svg text{font:11.5px var(--sans);fill:var(--mute)}
 const API="http://127.0.0.1:8000", $=id=>document.getElementById(id);
 const S={lat:null,lon:null,type:"grid",tk:"single",day:"july",last:null};
 const PER={day:"День",night:"Ночь",any:"Круглосуточно"};
-let apps=[{name:"Холодильник",count:1,power_w:200,hours:6,period:"any"},{name:"Освещение (LED)",count:6,power_w:10,hours:6,period:"night"},
-  {name:"Электроплита",count:1,power_w:120,hours:4,period:"day"},{name:"Стиральная машина",count:1,power_w:2000,hours:1,period:"day"}];
+
+// --- ПРЕСЕТЫ ПРИБОРОВ ---
+const APPLIANCE_PRESETS = [
+  {name:"Холодильник", power_w:200, hours:6, period:"any"},
+  {name:"Кондиционер", power_w:1500, hours:6, period:"day"},
+  {name:"Бойлер", power_w:2000, hours:3, period:"any"},
+  {name:"Электроплита", power_w:1200, hours:4, period:"day"},
+  {name:"Стиральная машина", power_w:2000, hours:1, period:"day"},
+  {name:"Посудомоечная машина", power_w:1500, hours:1, period:"day"},
+  {name:"Телевизор", power_w:100, hours:4, period:"night"},
+  {name:"Освещение (LED)", power_w:10, hours:6, period:"night"},
+  {name:"Компьютер", power_w:250, hours:8, period:"any"},
+  {name:"Насос (скважина)", power_w:800, hours:2, period:"day"},
+  {name:"Электромобиль", power_w:7000, hours:3, period:"night"},
+  {name:"Свой прибор", power_w:100, hours:1, period:"any"}
+];
+
+let apps=[
+  {...APPLIANCE_PRESETS[0], count:1},
+  {...APPLIANCE_PRESETS[7], count:6},
+  {...APPLIANCE_PRESETS[3], count:1},
+  {...APPLIANCE_PRESETS[4], count:1}
+];
+
 const num=(v,d=0)=>{const x=parseFloat(String(v).replace(",","."));return Number.isFinite(x)?x:d};
 const val=(id,d)=>num($(id).value,d);
 const n0=x=>Math.round(x).toLocaleString("ru-RU"), n1=x=>x.toFixed(1).replace(".",",");
@@ -180,22 +228,67 @@ $("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?
 
 /* приборы */
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+
 function renderApps(){
-  $("apps").innerHTML=apps.map((a,i)=>`<div class="ap"><input data-i="${i}" data-k="name" value="${esc(a.name)}" aria-label="Название">
-  <input data-i="${i}" data-k="count" type="number" min="0" value="${a.count}" aria-label="Количество"><input data-i="${i}" data-k="power_w" type="number" min="0" value="${a.power_w}" aria-label="Мощность, Вт">
-  <input data-i="${i}" data-k="hours" type="number" min="0" max="24" step="any" value="${a.hours}" aria-label="Часов в сутки">
-  <select data-i="${i}" data-k="period" aria-label="Когда работает">${Object.entries(PER).map(([k,v])=>`<option value="${k}"${a.period===k?" selected":""}>${v}</option>`).join("")}</select>
-  <button type="button" data-del="${i}" aria-label="Удалить">✕</button></div>`).join("");
+  $("apps").innerHTML=apps.map((a,i)=>{
+    const isPreset = APPLIANCE_PRESETS.find(p => p.name === a.name);
+    const presetOptions = APPLIANCE_PRESETS.map(p => `<option value="${esc(p.name)}"${a.name === p.name ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+    return `<div class="app-card">
+      <label>Прибор<select data-i="${i}" data-k="preset">${presetOptions}</select></label>
+      <label>Шт.<input data-i="${i}" data-k="count" type="number" min="0" value="${a.count}"></label>
+      <label>Вт<input data-i="${i}" data-k="power_w" type="number" min="0" value="${a.power_w}"></label>
+      <label>Ч/сут<input data-i="${i}" data-k="hours" type="number" min="0" max="24" step="any" value="${a.hours}"></label>
+      <label>Когда<select data-i="${i}" data-k="period">${Object.entries(PER).map(([k,v])=>`<option value="${k}"${a.period===k?" selected":""}>${v}</option>`).join("")}</select></label>
+      <button type="button" data-del="${i}" title="Удалить">✕</button>
+    </div>`;
+  }).join("");
   summary();
 }
+
 function summary(){
   const d=apps.reduce((s,a)=>s+a.count*a.power_w*a.hours/1000,0), p=0.7*apps.reduce((s,a)=>s+a.count*a.power_w/1000,0);
   $("sum").textContent=`Потребление: ${n1(d)} кВт·ч в сутки, около ${n1(d*30.4)} в месяц. Пиковая мощность: ${n1(p)} кВт.`;
 }
-$("apps").addEventListener("input",e=>{const t=e.target,i=t.dataset.i;if(i===undefined)return;const k=t.dataset.k;
-  apps[i][k]=(k==="name"||k==="period")?t.value:num(t.value,0);summary();sched()});
-$("apps").addEventListener("click",e=>{const i=e.target.dataset.del;if(i===undefined)return;apps.splice(+i,1);renderApps();sched()});
-$("add").onclick=()=>{apps.push({name:"Новый прибор",count:1,power_w:100,hours:2,period:"any"});renderApps()};
+
+$("apps").addEventListener("input", e => {
+  const t = e.target, i = t.dataset.i;
+  if (i === undefined) return;
+  const k = t.dataset.k;
+
+  if (k === "preset") {
+    const preset = APPLIANCE_PRESETS.find(p => p.name === t.value);
+    if (preset) {
+      apps[i].name = preset.name;
+      apps[i].power_w = preset.power_w;
+      apps[i].hours = preset.hours;
+      apps[i].period = preset.period;
+      renderApps(); // перерисовываем, чтобы обновить поля
+    }
+  } else {
+    apps[i][k] = (k === "period") ? t.value : num(t.value, 0);
+    if (k === "power_w" || k === "hours") {
+      // Если пользователь меняет параметры вручную, переключаем на "Свой прибор", если такого нет
+      const preset = APPLIANCE_PRESETS.find(p => p.name === apps[i].name);
+      if (preset && (preset.power_w !== apps[i].power_w || preset.hours !== apps[i].hours)) {
+        apps[i].name = "Свой прибор";
+        renderApps();
+      }
+    }
+  }
+  summary(); sched();
+});
+
+$("apps").addEventListener("click", e => {
+  const i = e.target.dataset.del;
+  if (i === undefined) return;
+  apps.splice(+i, 1);
+  renderApps(); sched();
+});
+
+$("add").onclick = () => {
+  apps.push({...APPLIANCE_PRESETS[11], count: 1}); // Свой прибор
+  renderApps();
+};
 
 /* переключатели */
 function seg(id,attr,key){$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S[key]=b.dataset[attr];
@@ -242,7 +335,7 @@ let timer,tk=0;
 const sched=()=>{clearTimeout(timer);timer=setTimeout(calc,450)};
 function body(){return{lat:S.lat,lon:S.lon,
   system:{type:S.type,pv_kw:val("pv",0),wind_kw:val("wind",0),wind_hub_m:val("hub",30),battery_kwh:S.type==="grid"?0:val("batt",0),orientation:$("orient").value},
-  appliances:apps,
+  appliances:apps.map(a => ({name: a.name, count: a.count, power_w: a.power_w, hours: a.hours, period: a.period})),
   economics:{tariff_kind:S.tk,tariff:val("tar",11.46),tariff_day:val("tday",11.46),tariff_night:val("tnight",5),
     sell_price:$("sellon").checked?val("sell",0):null,tariff_growth_pct:val("grow",5),discount_rate_pct:val("disc",10),
     degradation_pct:val("deg",.5),om_pct:val("om",1),horizon_years:Math.round(val("hor",20)),capex_pv_per_kw:val("cpv",75000),

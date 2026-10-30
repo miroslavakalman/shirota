@@ -22,10 +22,10 @@ USE_LAT = "--lat" in sys.argv
 FEATS = SOLAR_FEATURES + (["lat"] if USE_LAT else [])
 GRID = [
     dict(max_iter=300, learning_rate=0.1),
-    dict(max_iter=500, learning_rate=0.05),
     dict(max_iter=500, learning_rate=0.1, max_leaf_nodes=63),
-    dict(max_iter=800, learning_rate=0.05, max_leaf_nodes=63, l2_regularization=1.0),
-    dict(max_iter=500, learning_rate=0.05, min_samples_leaf=100),
+    # Новые, более мощные конфигурации:
+    dict(max_iter=800, learning_rate=0.05, max_leaf_nodes=127), 
+    dict(max_iter=1000, learning_rate=0.05, max_leaf_nodes=255, l2_regularization=1.0),
 ]
 
 parts = []
@@ -40,8 +40,11 @@ print(f"признаки: {FEATS}\ntrain {len(train)}, val {len(val)}, test {len
 
 
 def fit(data, params):
-    return HistGradientBoostingRegressor(random_state=42, **params).fit(data[FEATS], data["P"])
-
+    model = HistGradientBoostingRegressor(random_state=42, **params)
+    # Дневные часы весят больше — модель учится на них точнее,
+    # не тратя ёмкость на ночные нули.
+    weight = np.where(data["cos_zen"].to_numpy() > 0.0, 10.0, 1.0)
+    return model.fit(data[FEATS], data["P"], sample_weight=weight)
 
 def metrics(model, data):
     p = np.clip(model.predict(data[FEATS]), 0, 1000)

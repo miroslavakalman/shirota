@@ -1,6 +1,6 @@
 """Пересобирает структуру frontend/index.html: меню, верх страницы, как это работает, документация.
 Ваши стили и код карты не трогаются. Запуск из корня проекта: python rebuild_landing.py
-Заодно ставит название «Широта» в меню и заголовки страниц. Копия исходного файла сохраняется в index.html.before_landing (один раз). Скрипт можно запускать повторно."""
+Копия исходного файла сохраняется в index.html.before_landing (один раз)."""
 import os
 import shutil
 
@@ -13,7 +13,7 @@ html{scroll-padding-top:60px}
 #menu a{color:var(--mute);text-decoration:none}#menu a:hover{color:var(--ink)}
 .landing{padding-top:16vh}
 .lead{font-size:18px;color:var(--mute);max-width:36em;margin:0}
-.cta{display:flex;gap:40px;flex-wrap:wrap}
+.cta{display:flex;gap:40px;flex-wrap:wrap;margin-top:20px}
 .sec{padding:11vh 8vw 8vh;border-top:1px solid var(--rule)}
 .sec>h2{font:300 clamp(30px,4vw,44px)/1.1 var(--serif);letter-spacing:-.015em;margin:0 0 26px}
 .sec>h3{font:italic 400 21px/1.3 var(--serif);margin:38px 0 8px}
@@ -36,6 +36,25 @@ html{scroll-padding-top:60px}
 @media(max-width:860px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}}
 @media(min-width:861px){#app{height:calc(100vh - 56px);min-height:520px}}
 @media(max-width:860px){#menu{padding:12px 150px 12px 22px;gap:18px}#menu b{display:none}.sec{padding:60px 22px}}
+
+/* Новые стили для лендинга */
+.vis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 30px; }
+.vis-block { background: var(--band); padding: 24px; border-radius: 8px; }
+.vis-block h4 { font: italic 400 18px var(--serif); margin: 0 0 12px 0; color: var(--ink); }
+.vis-block p { margin-top: 10px; font-size: 14px; color: var(--mute); }
+.bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 14px; }
+.bar-name { width: 120px; color: var(--ink); }
+.bar-wrap { flex: 1; background: var(--paper); height: 8px; border-radius: 4px; overflow: hidden; border: 1px solid var(--rule); }
+.bar-fill { height: 100%; background: var(--accent); }
+.bar-val { width: 60px; text-align: right; font-weight: 500; color: var(--ink); }
+.range-box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 20px 0; }
+.range-val { font: 300 54px var(--serif); color: var(--accent); line-height: 1; margin-bottom: 8px; }
+.range-desc { font-size: 14px; color: var(--mute); text-align: center; max-width: 200px; }
+.trust-bar { display: flex; gap: 20px; align-items: center; justify-content: center; margin-top: 20px; font-size: 13px; color: var(--mute); }
+.trust-bar a { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+.trust-bar a:hover { border-bottom-color: var(--accent); }
+
+@media(max-width:860px){ .vis-grid { grid-template-columns: 1fr; gap: 20px; } }
 """
 
 TOP = """
@@ -54,7 +73,7 @@ TOP = """
   <div>
     <span class="mark">Широта · проект об энергии солнца и ветра</span>
     <h1>Сколько энергии даст станция именно в вашей точке России</h1>
-    <p class="lead">Выработка зависит от места: по данным PVGIS киловатт солнечных панелей даёт около 720 кВт·ч в год в Мурманске и около 1400 в Симферополе и Новороссийске. «Широта» считает это для любой точки страны и честно показывает, насколько можно доверять цифре.</p>
+    <p class="lead">Выработка зависит от места: по данным PVGIS киловатт солнечных панелей даёт около 720 кВт·ч в год в Мурманске и около 1400 в Симферополе. «Широта» считает это для любой точки страны и честно показывает, насколько можно доверять цифре.</p>
   </div>
   <div class="figs">
     <div><b>28</b><span>городов, на которых обучена модель</span></div>
@@ -70,7 +89,7 @@ TOP = """
 
 <section class="sec" id="idea">
   <h2>Идея</h2>
-  <p>Решение о солнечных панелях или ветрогенераторе часто принимают по одной цифре: «столько-то киловатт-часов в год». Но выработка зависит от точки, от сезона и от погоды конкретных лет, а усреднённая по стране цифра почти никому не подходит.</p>
+  <p>Решение о солнечных панелях или ветрогенераторе часто принимают по одной цифре: «столько-то киловатт-часов в год». Но выработка зависит от точки, от сезона и от погоды конкретных лет. Усреднённая по стране цифра почти никому не подходит.</p>
   <p>«Широта» отвечает на три вопроса, по порядку:</p>
   <div class="cols">
     <div><span class="step">Вопрос 1</span><h2>Сколько даст станция здесь?</h2>
@@ -80,14 +99,56 @@ TOP = """
     <div><span class="step">Вопрос 3</span><h2>Окупится ли это у меня?</h2>
       <p>Калькулятор учитывает вашу нагрузку, батарею, тариф и цены, а не среднюю семью.</p></div>
   </div>
-  <h3>Принципы</h3>
-  <div class="cols">
-    <div><h2>Не одна цифра, а диапазон</h2>
-      <p>Каждый результат показан со средним и разбросом погоды за шесть лет (10–90 процентиль).</p></div>
-    <div><h2>Проверка на незнакомом</h2>
-      <p>Модель проверена на климатических зонах, которых не видела при обучении, а не только на знакомых.</p></div>
-    <div><h2>Границы названы</h2>
-      <p>Снег, возможное завышение на востоке и предельные широты описаны в документации, а не спрятаны.</p></div>
+</section>
+
+<section class="sec" id="trust">
+  <h2>Почему это честно</h2>
+  <p>Стандартный подход — показать одну «идеальную» цифру. Мы показываем диапазон, потому что погода меняется.</p>
+  
+  <div class="vis-grid">
+    <!-- Визуал 1: Сравнение регионов -->
+    <div class="vis-block">
+      <h4>Разница в годовой выработке (на 1 кВт панелей)</h4>
+      <div class="bar-row">
+        <span class="bar-name">Мурманск</span>
+        <div class="bar-wrap"><div class="bar-fill" style="width: 45%;"></div></div>
+        <span class="bar-val">721</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Москва</span>
+        <div class="bar-wrap"><div class="bar-fill" style="width: 62%;"></div></div>
+        <span class="bar-val">1003</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Волгоград</span>
+        <div class="bar-wrap"><div class="bar-fill" style="width: 78%;"></div></div>
+        <span class="bar-val">1252</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Симферополь</span>
+        <div class="bar-wrap"><div class="bar-fill" style="width: 88%;"></div></div>
+        <span class="bar-val">1416</span>
+      </div>
+      <p>Данные PVGIS-ERA5. Реальная выработка зависит от угла наклона и ориентации.</p>
+    </div>
+
+    <!-- Визуал 2: Диапазон -->
+    <div class="vis-block">
+      <h4>Разброс по годам, а не одна цифра</h4>
+      <div class="range-box">
+        <div class="range-val">5,7%</div>
+        <div class="range-desc">средняя ошибка модели в дневные часы на проверочном 2023 году</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="trust-bar">
+    <span>Данные:</span>
+    <a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener">NASA POWER</a>
+    <span>•</span>
+    <a href="https://re.jrc.ec.europa.eu/pvg_tools/en/" target="_blank" rel="noopener">PVGIS (ERA5)</a>
+    <span>•</span>
+    <span>Проверено на 2023 г.</span>
   </div>
 </section>
 
@@ -97,9 +158,9 @@ TOP = """
     <div><span class="step">Шаг 1</span><h2>Выберите место</h2>
       <p>Кликните на карте, введите город или координаты. Работает на всей территории страны: широта 41–70°, долгота 19–180°.</p></div>
     <div><span class="step">Шаг 2</span><h2>Задайте станцию</h2>
-      <p>Выберите солнечную или ветровую, дату и мощность. Для окупаемости откройте калькулятор: нагрузка, тип системы, тариф и цены оборудования.</p></div>
+      <p>Выберите солнечную или ветровую, дату и мощность. Для окупаемости откройте калькулятор: нагрузка, тип системы, тариф и цены.</p></div>
     <div><span class="step">Шаг 3</span><h2>Прочитайте результат</h2>
-      <p>Число на экране — типичная выработка для этого времени года. Закрашенная полоса показывает разброс погоды. Это не прогноз погоды.</p></div>
+      <p>Число на экране — типичная выработка для этого времени года. Закрашенная полоса показывает разброс погоды. Это не прогноз.</p></div>
   </div>
 </section>
 """
@@ -117,19 +178,9 @@ PROOF = """
     <tr><td>Восточная Сибирь</td><td>6,26</td><td>−1,3</td></tr>
     <tr><td>Дальний Восток</td><td>6,57</td><td>+1,3</td></tr>
   </table>
-  <h3>Зачем 28 городов, а не юг</h3>
-  <p>Модель, обученная только на юге, ошибается в Восточной Сибири на 5,4 % (по всем часам суток), а обученная на всей стране — на 3,5 %. Если же зона целиком скрыта от обучения, ошибка в дневные часы составляет 5,9–8,0 %, то есть модель переносится на незнакомый климат, но хуже, чем на знакомый.</p>
-  <h3>Чего пока нет</h3>
-  <ul>
-    <li>Сравнения с измерениями реальных станций.</li>
-    <li>Учёта снега на панелях зимой.</li>
-    <li>Прямой проверки расхождения радиации ERA5 и NASA на востоке страны.</li>
-    <li>Других моделей ветрогенераторов: считается типовая турбина 2,5 МВт.</li>
-  </ul>
-</section>
 """
 
-DOCS = PROOF + """
+DOCS = """
 <section class="sec" id="docs">
   <h2>Документация</h2>
 
@@ -146,7 +197,6 @@ DOCS = PROOF + """
     <li>На востоке страны радиация ERA5 (по ней считается эталон), вероятно, выше радиации NASA, и значения там могут быть завышены на 10–20 %. Это не доказано.</li>
     <li>Севернее 70° с. ш. и на Чукотке восточнее 180° расчёт недоступен.</li>
     <li>Цены оборудования и тарифы в калькуляторе — допущения. Замените их своими.</li>
-    <li>Первый запрос к новой точке занимает до минуты, потому что погода загружается из NASA. Дальше расчёт для неё мгновенный.</li>
   </ul>
 
   <h3>API</h3>
@@ -179,7 +229,6 @@ python -m uvicorn backend.main:app</code></pre>
 </section>
 """
 
-
 def swap(text, start, end, new, tag):
     """Заменяет текст между start и end на new, обрамляя маркерами tag (повторный запуск обновляет блок)."""
     a, b = f"<!--{tag}-->", f"<!--/{tag}-->"
@@ -191,7 +240,6 @@ def swap(text, start, end, new, tag):
     block = a + new + b
     return text[:i] + block + text[j:] if start == "<body>" else text[:j] + "\n" + block + text[j:]
 
-
 with open(PATH, encoding="utf-8") as fh:
     html = fh.read()
 if not os.path.exists(PATH + ".before_landing"):
@@ -202,7 +250,8 @@ for need in ("<body>", '<main id="app">', "</main>", "</style>"):
         raise SystemExit(f"В index.html не найден фрагмент {need!r}. Файл не изменён.")
 
 html = swap(html, "<body>", '<main id="app">', TOP, "landing-top")
-html = swap(html, "</main>", "</main>", DOCS, "landing-docs")
+html = swap(html, "</main>", "</main>", PROOF + DOCS, "landing-docs")
+
 ca, cb = "/*landing-extra*/", "/*/landing-extra*/"
 if ca in html:
     i, j = html.index(ca), html.index(cb) + len(cb)
@@ -222,4 +271,4 @@ if os.path.exists(CALC):
         ctext = fh.read()
     with open(CALC, "w", encoding="utf-8") as fh:
         fh.write(ctext.replace("<title>Калькулятор станции</title>", "<title>Калькулятор: Широта</title>"))
-print("Готово: меню, верх страницы, «Как это работает» и документация обновлены.")
+print("Готово: меню, верх страницы, «Почему это честно» и документация обновлены.")

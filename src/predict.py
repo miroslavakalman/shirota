@@ -74,42 +74,50 @@ def wind_unit(ws10, ws50, t, p, hub=HUB_100):
     return power_curve_kw(ws, rho) / RATED_KW
 
 
-def _weather_samples(lat, lon, date, off):
-    """Returns array (n_samples, 24, n_vars): historical weather for the same local day."""
+def _weather_samples(lat, lon, date):
+    """Returns (weather array (n,24,vars), UTC timestamps array (n,24)) for historical analog days."""
     df = get_weather(lat, lon)[NASA_COLS]
-    out = []
+    out, times = [], []
     for y in YEARS:
         try:
             base = pd.Timestamp(year=y, month=date.month, day=date.day)
         except ValueError:                       # Feb 29 in a non-leap year
             base = pd.Timestamp(year=y, month=2, day=28)
         for k in range(-WINDOW, WINDOW + 1):
-            start = base + pd.Timedelta(days=k) - pd.Timedelta(hours=off)
+            # Берем календарный день в UTC, без сдвига на часовой пояс точки.
+            # Модель обучалась на UTC, значит и на входе должен быть UTC.
+            start = base + pd.Timedelta(days=k)
             idx = pd.date_range(start, periods=24, freq="h")
             arr = df.reindex(idx).to_numpy()
             if np.isnan(arr).any():              # edges of the data range
                 continue
             out.append(arr)
-    return np.stack(out)
+            times.append(idx.values)
+    return np.stack(out), np.stack(times)
 
 
 def predict_day(lat, lon, date, kind, capacity_kw=None):
     off = utc_offset(lat, lon)
-    S = _weather_samples(lat, lon, date, off)
+    S, T = _weather_samples(lat, lon, date)
     n = S.shape[0]
     flat = pd.DataFrame(S.reshape(-1, len(NASA_COLS)), columns=NASA_COLS)
-
+    
     if kind == "solar":
-        times = pd.date_range(pd.Timestamp(date) - pd.Timedelta(hours=off), periods=24, freq="h")
-        flat.index = pd.DatetimeIndex(np.tile(times.values, n))
+        # Каждая из n*24 строк получает своё реальное UTC-время
+        flat.index = pd.DatetimeIndex(T.reshape(-1))
         per_unit = solar_unit(flat, lat, lon)
         capacity_kw = capacity_kw or 1.0                  # kWp
     else:
         per_unit = wind_unit(flat["WS10M"], flat["WS50M"], flat["T2M"], flat["PS"], HUB_100)
         capacity_kw = capacity_kw or float(RATED_KW)      # one 2.5 MW turbine
 
-    kw = per_unit.reshape(n, 24) * capacity_kw            # kW per hour, per sample
-    daily = kw.sum(axis=1)                                # kWh per sample day
+    kw = per_unit.reshape(n, 24) * capacity_kw            # kW per hour, per sample (UTC)
+    daily = kw.sum(axis=1)                                # kWh per sample day (UTC)
+
+    # Сдвиг в местное время только для отображения.
+    # off часов: например, UTC+8 означает, что местное время = UTC + 8.
+    # Чтобы перевести график из UTC в местное время, нужно "прокрутить" массив влево на off.
+    kw_local = np.roll(kw, -off, axis=1)
 
     return {
         "type": kind,
@@ -124,9 +132,9 @@ def predict_day(lat, lon, date, kind, capacity_kw=None):
         "daily_kwh_p90": round(float(np.percentile(daily, 90)), 2),
         "hourly": [
             {"hour": h,
-             "kw": round(float(kw[:, h].mean()), 3),
-             "p10": round(float(np.percentile(kw[:, h], 10)), 3),
-             "p90": round(float(np.percentile(kw[:, h], 90)), 3)}
+             "kw": round(float(kw_local[:, h].mean()), 3),
+             "p10": round(float(np.percentile(kw_local[:, h], 10)), 3),
+             "p90": round(float(np.percentile(kw_local[:, h], 90)), 3)}
             for h in range(24)
         ],
     }
